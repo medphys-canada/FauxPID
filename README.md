@@ -35,3 +35,7 @@ For more on the specifics of each algorithm, read [ALGORITHMS.md](ALGORITHMS.md)
 ## For Developers
 
 If you want to understand how the app works internally, read [DEVELOPERS.md](DEVELOPERS.md).
+
+## License
+
+FauxPID is licensed under the [Apache License 2.0](LICENSE).
