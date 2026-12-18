@@ -154,6 +154,45 @@ def test_winston_lutz_scenarios_analyze_with_pylinac(winston_lutz_analyses):
         assert winston_lutz_analyses(folder).results_data().max_2d_cax_to_bb_mm == pytest.approx(1, abs=0.1), folder
 
 
+def projection_disagreements(bb_position_mm):
+    """
+    Compares WinstonLutzScenario.from_bb_position with pylinac's own forward projection (IEC 61217) for a BB at
+    (x right, y in, z up), at every gantry and couch angle. Returns the angles where they differ by more than 0.05 mm.
+    pylinac takes the left/right position as "left", and returns (right, towards the gantry) at the isocentre plane.
+    """
+    from pylinac.winston_lutz import bb_projection_with_rotation
+
+    x, y, z = bb_position_mm
+    scenario = winston_lutz.WinstonLutzScenario.from_bb_position("comparison", "", bb_position_mm)
+    disagreements = []
+    for axis, angles in (("gantry", winston_lutz.GANTRY_ANGLES), ("couch", winston_lutz.COUCH_ANGLES)):
+        for angle in angles:
+            rotation = {"gantry": angle, "couch": 0} if axis == "gantry" else {"gantry": 0, "couch": angle}
+            right, towards_gantry = bb_projection_with_rotation(offset_left=-x, offset_up=z, offset_in=y, **rotation)
+            down, scenario_right = getattr(scenario, axis)[angle]
+            if abs(right - scenario_right) > 0.05 or abs(-towards_gantry - down) > 0.05:
+                disagreements.append((axis, angle))
+    return disagreements
+
+
+@pytest.mark.parametrize("bb_position_mm", [(1, 0, 0), (0, 1, 0), (2, 3, 0)])
+def test_projection_of_a_bb_at_isocentre_height_matches_pylinac(bb_position_mm):
+    """For a BB displaced left/right or in/out, the projected offsets should match pylinac's at every gantry and couch angle."""
+    assert projection_disagreements(bb_position_mm) == []
+
+
+@pytest.mark.xfail(strict=True, reason=(
+    "A BB above isocentre is projected to the opposite side from pylinac's IEC 61217 model at every gantry angle "
+    "except 0 and 180: from_bb_position uses x*cos + z*sin where pylinac's model gives x*cos - z*sin. "
+    "pylinac's analysis accordingly reports the 'complex (2, 3, 6)' BB as 6 mm below isocentre, not above. "
+    "Changing the sign changes the complex, outlier and wobble images, so it is a decision for a person."
+))
+@pytest.mark.parametrize("bb_position_mm", [(0, 0, 1), (2, 3, 6)])
+def test_projection_of_a_raised_bb_matches_pylinac(bb_position_mm):
+    """For a BB above isocentre, the projected offsets should match pylinac's at every gantry and couch angle."""
+    assert projection_disagreements(bb_position_mm) == []
+
+
 def test_generation_is_deterministic_without_noise(tmp_path, profile_images):
     """The profile images have no random noise layer, so generating them twice should give identical pixel data."""
     generator = ImageGenerator(tmp_path, include_png=False)
