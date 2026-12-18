@@ -58,7 +58,7 @@ For the formula and source of each metric, read [docs/ALGORITHMS.md](docs/ALGORI
 uv run pytest
 ```
 
-Many tests are placeholders that are skipped as "not yet implemented". Their descriptions list what still needs testing.
+The tests generate every image and check that it measures as designed. A few are placeholders, skipped as "not yet implemented", that wait on an open question described in each one.
 
 ## For developers
 

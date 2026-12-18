@@ -1,31 +1,108 @@
+from pathlib import Path
+
+import numpy as np
+import pydicom
 import pytest
+
+from FauxPID.images import artifacts, profiles, winston_lutz
+from FauxPID.images.create_image import ImageGenerator
 
 NOT_IMPLEMENTED = pytest.mark.skip(reason="not yet implemented")
 
+EXPECTED_PROFILE_FILES = {
+    "Artifacts": {name for name, *_ in artifacts.PATCH_ARTIFACTS} | {"artifact_zero_4_columns_10x10.dcm"},
+    "CAX Offset": set(profiles.CAX_OFFSETS),
+    "Field Size": {
+        "field_size_perfect_10x10.dcm",
+        "field_size_realistic_10x10.dcm",
+        "field_size_realistic_20x20.dcm",
+        "field_size_rotated_5_degrees_10x10.dcm",
+        "field_size_plus_10_mm_10x10.dcm",
+        "field_size_plus_5_mm_10x10.dcm",
+        "field_size_plus_1_mm_10x10.dcm",
+    },
+    "Flatness": set(profiles.FLATNESS_HORNS) | {"flatness_perfect_10x10.dcm", "flatness_imperfect_fff_10x10.dcm"},
+    "Symmetry": set(profiles.SYMMETRY_SLOPES) | {"symmetry_perfect_10x10.dcm"},
+    "Penumbra": set(profiles.PENUMBRA_BLUR),
+}
 
-@NOT_IMPLEMENTED
-def test_each_generator_writes_expected_files(tmp_path):
+AXIS_TAGS = {"gantry": "GantryAngle", "coll": "BeamLimitingDeviceAngle", "couch": "PatientSupportAngle"}
+
+
+def winston_lutz_files(folder: Path):
+    """Yields (path, axis, angle) for every image in a Winston-Lutz scenario folder."""
+    for path in sorted(folder.glob("*.dcm")):
+        axis, angle = path.stem.rsplit("_", 2)[-2:]
+        yield path, axis, int(angle)
+
+
+def jaw_positions(path):
+    """Returns the (x, y) jaw positions recorded in a generated DICOM."""
+    devices = pydicom.dcmread(path).ExposureSequence[0].BeamLimitingDeviceSequence
+    return [float(v) for v in devices[0].LeafJawPositions], [float(v) for v in devices[1].LeafJawPositions]
+
+
+def test_each_generator_writes_expected_files(profile_images, winston_lutz_images):
     """Each ImageGenerator.generate_*_images method should write exactly the expected DICOM file names into its folder."""
+    assert {p.name for p in profile_images.iterdir()} == set(EXPECTED_PROFILE_FILES)
+    for folder, expected in EXPECTED_PROFILE_FILES.items():
+        assert {p.name for p in (profile_images / folder).iterdir()} == expected, folder
+
+    assert {p.name for p in winston_lutz_images.iterdir()} == {s.folder for s in winston_lutz.SCENARIOS}
+    for scenario in winston_lutz.SCENARIOS:
+        expected = {
+            f"{scenario.file_prefix}_{axis}_{angle:03d}.dcm"
+            for axis in ("coll", "couch", "gantry")
+            for angle in getattr(scenario, axis)
+        }
+        assert {p.name for p in (winston_lutz_images / scenario.folder).iterdir()} == expected, scenario.folder
 
 
-@NOT_IMPLEMENTED
-def test_include_png_toggle(tmp_path):
+def test_include_png_toggle(tmp_path, profile_images):
     """With include_png=True every DICOM should have a matching PNG; with include_png=False there should be none."""
+    ImageGenerator(tmp_path, include_png=True).generate_penumbra_images()
+    dicoms = sorted((tmp_path / "Penumbra").glob("*.dcm"))
+    assert len(dicoms) == len(profiles.PENUMBRA_BLUR)
+    for dicom_path in dicoms:
+        assert dicom_path.with_suffix(".png").is_file()
+
+    # The session's images are generated with include_png=False.
+    assert not list(profile_images.rglob("*.png"))
 
 
-@NOT_IMPLEMENTED
-def test_metadata_written(tmp_path):
-    """Generated DICOMs should carry the gantry, collimator and couch angles and jaw positions passed to add_metadata."""
+def test_metadata_written(profile_images):
+    """Generated DICOMs should carry the angles, jaw positions and identifying values written by add_metadata."""
+    path = profile_images / "Flatness" / "flatness_perfect_10x10.dcm"
+    ds = pydicom.dcmread(path)
+    assert float(ds.GantryAngle) == 0.0
+    assert float(ds.BeamLimitingDeviceAngle) == 0.0
+    assert float(ds.PatientSupportAngle) == 0.0
+    assert ds.StationName == "TDCreator"
+    assert ds.Manufacturer == "TDCreator"
+    assert [float(v) for v in ds.IsocenterPosition] == [0.0, 0.0, 0.0]
+    assert jaw_positions(path) == ([-50.0, 50.0], [-50.0, 50.0])
 
 
-@NOT_IMPLEMENTED
-def test_field_size_20x20_jaw_metadata(tmp_path):
+def test_field_size_20x20_jaw_metadata(profile_images):
     """field_size_realistic_20x20 should record jaw positions of +/-100 mm; the other field size images +/-50 mm."""
+    for path in sorted((profile_images / "Field Size").glob("*.dcm")):
+        half_width = 100.0 if path.name == "field_size_realistic_20x20.dcm" else 50.0
+        assert jaw_positions(path) == ([-half_width, half_width], [-half_width, half_width]), path.name
 
 
-@NOT_IMPLEMENTED
-def test_artifact_dead_columns_are_zero(tmp_path):
-    """artifact_zero_4_columns should have exactly 4 zero-valued columns at dead_detector_field_position_percent across the field."""
+def test_artifact_dead_columns_are_zero(profile_images):
+    """artifact_zero_4_columns should have exactly 4 zero-valued columns, 30% of the field width to the right of centre."""
+    pixels = pydicom.dcmread(profile_images / "Artifacts" / "artifact_zero_4_columns_10x10.dcm").pixel_array
+    dpmm = 1 / 0.336
+    centre = pixels.shape[1] // 2
+    # Look only inside the field: outside it every column is zero anyway.
+    half_field = int(40 * dpmm)
+    rows = slice(pixels.shape[0] // 2 - half_field, pixels.shape[0] // 2 + half_field)
+    columns = np.arange(centre - half_field, centre + half_field)
+    dead = [int(c) for c in columns if not pixels[rows, c].any()]
+
+    first_dead = centre + int(artifacts.FIELD_SIZE_MM * dpmm * 30.0 / 100)
+    assert dead == [first_dead, first_dead + 1, first_dead + 2, first_dead + 3]
 
 
 @NOT_IMPLEMENTED
@@ -33,24 +110,59 @@ def test_artifact_vertical_bar_metadata(tmp_path):
     """artifact_vertical_bar is currently saved without add_metadata; decide whether that is intended and test the chosen behaviour."""
 
 
-@NOT_IMPLEMENTED
-def test_winston_lutz_metadata_matches_file_name(tmp_path):
+def test_winston_lutz_metadata_matches_file_name(winston_lutz_images):
     """Every Winston-Lutz file named *_{coll,couch,gantry}_NNN should record angle NNN on that axis and 0 on the others."""
+    checked = 0
+    for scenario in winston_lutz.SCENARIOS:
+        for path, axis, angle in winston_lutz_files(winston_lutz_images / scenario.folder):
+            ds = pydicom.dcmread(path, stop_before_pixels=True)
+            for other_axis, tag in AXIS_TAGS.items():
+                expected = angle if other_axis == axis else 0
+                assert float(getattr(ds, tag)) == expected, (path.name, tag)
+            checked += 1
+    assert checked == sum(len(s.coll) + len(s.couch) + len(s.gantry) for s in winston_lutz.SCENARIOS)
 
 
-@NOT_IMPLEMENTED
-def test_winston_lutz_bb_position(tmp_path):
-    """The 6 mm BB found in each Winston-Lutz image should sit at the scenario's offset for that angle, regardless of collimator rotation."""
+@pytest.mark.parametrize("scenario", winston_lutz.SCENARIOS, ids=lambda s: s.folder)
+def test_winston_lutz_bb_position(winston_lutz_analyses, scenario):
+    """
+    The BB that pylinac finds in each Winston-Lutz image should sit at the scenario's offset for that angle,
+    whatever the collimator rotation. Scenario offsets are (down, right); pylinac reports the vector from the
+    field centre to the BB as (x to the right, y down). These images include random noise, so the tolerance
+    is a fraction of a pixel rather than zero.
+    """
+    analysis = winston_lutz_analyses(scenario.folder)
+    assert len(analysis.images) == len(scenario.coll) + len(scenario.couch) + len(scenario.gantry)
+    for image in analysis.images:
+        axis, angle = Path(str(image.path)).stem.rsplit("_", 2)[-2:]
+        down, right = getattr(scenario, axis)[int(angle)]
+        assert float(image.cax2bb_vector.x) == pytest.approx(right, abs=0.1), (axis, angle)
+        assert float(image.cax2bb_vector.y) == pytest.approx(down, abs=0.1), (axis, angle)
 
 
-@NOT_IMPLEMENTED
-def test_winston_lutz_scenarios_analyze_with_pylinac(tmp_path):
-    """Each Winston-Lutz folder should load in pylinac's WinstonLutz analysis and give the expected BB-to-field offsets (about 0 for 'perfect')."""
+def test_winston_lutz_scenarios_analyze_with_pylinac(winston_lutz_analyses):
+    """Each Winston-Lutz folder should load in pylinac's WinstonLutz analysis; 'perfect' should have the BB on the field centre in every image."""
+    for scenario in winston_lutz.SCENARIOS:
+        results = winston_lutz_analyses(scenario.folder).results_data()
+        assert results.num_total_images == len(scenario.coll) + len(scenario.couch) + len(scenario.gantry), scenario.folder
+
+    perfect = winston_lutz_analyses("perfect").results_data()
+    assert perfect.max_2d_cax_to_bb_mm == pytest.approx(0, abs=0.1)
+
+    # A BB 1 mm from isocentre should never appear more than 1 mm from the field centre.
+    for folder in ("1mm_right", "1mm_out"):
+        assert winston_lutz_analyses(folder).results_data().max_2d_cax_to_bb_mm == pytest.approx(1, abs=0.1), folder
 
 
-@NOT_IMPLEMENTED
-def test_generation_is_deterministic_without_noise(tmp_path):
-    """With RandomNoiseLayer disabled, generating the same images twice should give identical pixel data."""
+def test_generation_is_deterministic_without_noise(tmp_path, profile_images):
+    """The profile images have no random noise layer, so generating them twice should give identical pixel data."""
+    generator = ImageGenerator(tmp_path, include_png=False)
+    generator.generate_cax_offset_images()
+    generator.generate_symmetry_images()
+    for folder in ("CAX Offset", "Symmetry"):
+        for second in sorted((tmp_path / folder).glob("*.dcm")):
+            first = profile_images / folder / second.name
+            assert np.array_equal(pydicom.dcmread(first).pixel_array, pydicom.dcmread(second).pixel_array), second.name
 
 
 def test_from_bb_position_reproduces_fixed_position_scenarios():

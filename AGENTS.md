@@ -81,7 +81,7 @@ FauxPID/
     noise.py            # Noise power spectrum (NPS) measurement and simulation (not yet used by the app)
     resource_staging.py # Copies files from resources/ into the output folders
 docs/                   # Markdown docs: ALGORITHMS, IMAGEOPTIONS, RESULTS, RESOURCES, DEVELOPERS
-tests/                  # pytest tests; many are stubs skipped as "not yet implemented"
+tests/                  # pytest tests, including known-answer tests of every generated image
 test_notebooks/         # Exploratory Jupyter notebooks (not part of the test suite)
 FauxPID.spec            # PyInstaller spec
 ```
@@ -111,9 +111,20 @@ uv run pytest
 
 - Tests must write files under pytest's `tmp_path`, never into the current
   directory.
-- Many tests are stubs marked `@pytest.mark.skip(reason="not yet implemented")`.
-  Each stub's docstring describes what it should check — implementing one
-  means removing its skip marker. Do not remove or disable working tests.
+- `tests/conftest.py` generates every image once per session; use its fixtures
+  (`profile_images`, `profile_results`, `winston_lutz_images`,
+  `winston_lutz_analyses`) rather than generating images again. The full
+  suite takes a minute or two, most of it the Winston-Lutz images.
+- **Known-answer tests** check that each generated image measures as its
+  name and table entry say. If one fails after a change to an image or a
+  metric, the change moved a reference value: that needs a person's
+  decision, not a new expected number.
+- A test marked `xfail(strict=True)` records a known disagreement between an
+  image and its design, with the measured values in the reason. Fix the
+  image or the name, then remove the marker.
+- A few tests are still stubs marked
+  `@pytest.mark.skip(reason="not yet implemented")`, each waiting on a
+  decision described in its docstring. Do not remove or disable working tests.
 - Write or update tests for every functional change. For a metric change,
   the most useful test is a *known-answer* test: generate an image whose
   defect is known by construction and assert the metric reports it.
