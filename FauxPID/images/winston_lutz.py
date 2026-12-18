@@ -22,6 +22,11 @@ Projected BB offset in the image (the cax_offset_mm passed to pylinac), in mm at
     moves it right (towards larger column numbers). At gantry 0, down in the image is "out" (away from
     the gantry), so a room position (x, y, z) projects to (-y, x).
 
+Gantry angles follow IEC 61217: 0 has the source above the isocentre, and the angle increases clockwise seen
+from the foot of the couch, so at gantry 90 the source is on the +x side. The image is always the beam's eye
+view with "in" (towards the gantry) up, so at gantry angle G a room position (x, y, z) projects to
+(-y, x*cos(G) - z*sin(G)).
+
 Folder naming
 -------------
 A scenario where the BB is simply displaced is named <distance>mm_<direction>, using:
@@ -92,8 +97,9 @@ class WinstonLutzScenario:
         Builds a scenario for a BB fixed at bb_position_mm = (x, y, z) in room coordinates (see the module docstring).
 
         Collimator rotation does not move the BB. Couch rotation (counter-clockwise viewed from above) rotates
-        the BB about the vertical axis. Gantry rotation is treated as rotating the BB about the y axis, leaving
-        y unchanged. Beam divergence is ignored: for offsets of a few mm it changes the projection by well under
+        the BB about the vertical axis. Gantry rotation follows IEC 61217 (the angle increases clockwise seen from
+        the foot of the couch): in the beam's eye view the BB appears at x*cos(G) - z*sin(G), and y is unchanged.
+        A BB above isocentre therefore appears to the left at gantry 90 and to the right at gantry 270. Beam divergence is ignored: for offsets of a few mm it changes the projection by well under
         a pixel (see docs/IMAGEOPTIONS.md). Offsets are rounded to 3 decimals.
         """
         x, y, z = bb_position_mm
@@ -108,7 +114,7 @@ class WinstonLutzScenario:
         gantry = {}
         for angle in gantry_angles:
             t = math.radians(angle)
-            gantry[angle] = projected(x * math.cos(t) + z * math.sin(t), y)
+            gantry[angle] = projected(x * math.cos(t) - z * math.sin(t), y)
         return cls(
             folder=folder,
             description=description,
@@ -171,8 +177,8 @@ SCENARIOS = [
         file_prefix="winston_lutz_complex",
         coll=_same_offset((-3, 2), COLL_ANGLES),
         couch={0: (-3, 2), 45: (-3.536, -0.707), 90: (-2, -3), 270: (2, 3), 315: (-0.707, 3.536)},
-        gantry={0: (-3, 2), 45: (-3, 5.657), 90: (-3, 6), 135: (-3, 2.828), 180: (-3, -2),
-                225: (-3, -5.657), 270: (-3, -6), 315: (-3, -2.828)},
+        gantry={0: (-3, 2), 45: (-3, -2.828), 90: (-3, -6), 135: (-3, -5.657), 180: (-3, -2),
+                225: (-3, 2.828), 270: (-3, 6), 315: (-3, 5.657)},
     ),
     WinstonLutzScenario(
         folder="wobble",
@@ -182,8 +188,8 @@ SCENARIOS = [
         coll={0: (-3.707, 2.293), 45: (-3, 2), 90: (-3.707, 2.707), 135: (-3, 3), 225: (-3, 1),
               270: (-2.03, 2.21), 315: (-3.5, 2.866)},
         couch={0: (-2, 2), 45: (-4.536, -0.707), 90: (-2.707, -3.707), 270: (2, 2), 315: (-0.707, 4.536)},
-        gantry={0: (-3, 2), 45: (-3.21, 6.634), 90: (-2, 6), 135: (-4, 2.828), 180: (-3, -1),
-                225: (-2.293, -5.05), 270: (-3, -5), 315: (-3, -1.828)},
+        gantry={0: (-3, 2), 45: (-3.21, -1.851), 90: (-2, -6), 135: (-4, -5.657), 180: (-3, -1),
+                225: (-2.293, 3.435), 270: (-3, 7), 315: (-3, 6.657)},
     ),
     WinstonLutzScenario(
         folder="outlier",
@@ -192,8 +198,8 @@ SCENARIOS = [
         file_prefix="winston_lutz_outlier",
         coll=_same_offset((-3, 2), COLL_ANGLES),
         couch={0: (-3, 2), 45: (-3.536, -0.707), 90: (-2, -3), 270: (2, 3), 315: (-0.707, 3.536)},
-        gantry={0: (-3, 2), 45: (-3, 5.657), 90: (-3, 6), 135: (-3, 2.828), 180: (-3, -2),
-                225: (-3, -5.657), 270: (-3, -6), 315: (2, -2.828)},
+        gantry={0: (-3, 2), 45: (-3, -2.828), 90: (-3, -6), 135: (-3, -5.657), 180: (-3, -2),
+                225: (-3, 2.828), 270: (-3, 6), 315: (2, 5.657)},
     ),
 ]
 

@@ -175,22 +175,16 @@ def projection_disagreements(bb_position_mm):
     return disagreements
 
 
-@pytest.mark.parametrize("bb_position_mm", [(1, 0, 0), (0, 1, 0), (2, 3, 0)])
-def test_projection_of_a_bb_at_isocentre_height_matches_pylinac(bb_position_mm):
-    """For a BB displaced left/right or in/out, the projected offsets should match pylinac's at every gantry and couch angle."""
+@pytest.mark.parametrize("bb_position_mm", [(1, 0, 0), (0, 1, 0), (0, 0, 1), (2, 3, 0), (2, 3, 6)])
+def test_projection_matches_pylinac(bb_position_mm):
+    """The projected offsets should match pylinac's IEC 61217 model at every gantry and couch angle, for a BB displaced along any axis."""
     assert projection_disagreements(bb_position_mm) == []
 
 
-@pytest.mark.xfail(strict=True, reason=(
-    "A BB above isocentre is projected to the opposite side from pylinac's IEC 61217 model at every gantry angle "
-    "except 0 and 180: from_bb_position uses x*cos + z*sin where pylinac's model gives x*cos - z*sin. "
-    "pylinac's analysis accordingly reports the 'complex (2, 3, 6)' BB as 6 mm below isocentre, not above. "
-    "Changing the sign changes the complex, outlier and wobble images, so it is a decision for a person."
-))
-@pytest.mark.parametrize("bb_position_mm", [(0, 0, 1), (2, 3, 6)])
-def test_projection_of_a_raised_bb_matches_pylinac(bb_position_mm):
-    """For a BB above isocentre, the projected offsets should match pylinac's at every gantry and couch angle."""
-    assert projection_disagreements(bb_position_mm) == []
+def test_complex_scenario_is_read_by_pylinac_as_designed(winston_lutz_analyses):
+    """pylinac should report the shift that brings the 'complex (2, 3, 6)' BB back to isocentre: the opposite of its position."""
+    shift = winston_lutz_analyses("complex (2, 3, 6)").bb_shift_vector
+    assert (shift.x, shift.y, shift.z) == pytest.approx((-2, -3, -6), abs=0.1)
 
 
 def test_generation_is_deterministic_without_noise(tmp_path, profile_images):
@@ -216,7 +210,7 @@ def test_from_bb_position_reproduces_fixed_position_scenarios():
         "outlier": (2, 3, 6),
     }
     # The outlier image is deliberately off: 5 mm further down the image than the geometry gives.
-    deliberate_exceptions = {("outlier", "gantry", 315): (2, -2.828)}
+    deliberate_exceptions = {("outlier", "gantry", 315): (2, 5.657)}
     for scenario in SCENARIOS:
         if scenario.folder not in positions:
             continue

@@ -80,8 +80,11 @@ This was found by rotating unit vectors in the $x$ direction and $y$ direction s
 
 ### Gantry Rotation
 
-The rotation of the gantry has the same effect as a couch rotation except along different axes. The $y$ axis is unaffected by the gantry rotation similar to the $z$ axis in the couch rotation. For a $45^\circ$ gantry rotation, we have
-$$ \left(\frac{\sqrt 2}{2} x+ \frac{\sqrt 2}{2} z, y, -\frac{\sqrt 2}{2} x + \frac{\sqrt 2}{2} z\right) $$
+The rotation of the gantry has the same effect as a couch rotation except along different axes. The $y$ axis is unaffected by the gantry rotation similar to the $z$ axis in the couch rotation. Gantry angles follow IEC 61217: the angle increases clockwise when looking at the gantry from the foot of the couch, so at $90^\circ$ the source is on the $+x$ side. For a $45^\circ$ gantry rotation, the bb as seen in the beam's eye view is at
+$$ \left(\frac{\sqrt 2}{2} x - \frac{\sqrt 2}{2} z, y, \frac{\sqrt 2}{2} x + \frac{\sqrt 2}{2} z\right) $$
+In general, at gantry angle $G$ the bb appears at $x \cos G - z \sin G$ across the image. A bb above the isocenter therefore appears to the left at $90^\circ$ and to the right at $270^\circ$. This matches pylinac's Winston-Lutz analysis.
+
+Versions up to 0.1.1 used $x \cos G + z \sin G$, which put a raised bb on the opposite side at every gantry angle other than $0^\circ$ and $180^\circ$. Analysis software following IEC 61217 read those images as a bb below the isocenter. Only the gantry images of the complex, wobble and outlier sets were affected.
 
 Note that relatively speaking, a rotation of the gantry about the isocenter is the same as rotating the whole room (including the bb) about the isocenter while keeping the gantry still. This means we can pretend the bb rotates about the isocenter. 
 
