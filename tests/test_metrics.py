@@ -126,11 +126,6 @@ def test_cax_offset_images(profile_results, file_name, offset_mm):
     assert results["y_metrics"][FIELD_SIZE] == pytest.approx(100, abs=PIXEL_MM)
 
 
-@pytest.mark.xfail(strict=True, reason=(
-    "The flatness_two_percent_* images do not measure 2% on the metric they are named for. "
-    "Measured with pylinac 3.44.0: variance 0.76 (name implies 2.0), IEC ratio 101.7 (102.0), CAX ratio 1.013 (1.02). "
-    "Either the horn parameters in profiles.FLATNESS_HORNS or the file names need changing; that is a decision for a person."
-))
 @pytest.mark.parametrize("file_name, metric, designed", [
     ("flatness_two_percent_variance_10x10.dcm", FLATNESS_VARIANCE, 2.0),
     ("flatness_two_percent_IEC_ratio_10x10.dcm", FLATNESS_IEC_RATIO, 102.0),
@@ -139,7 +134,7 @@ def test_cax_offset_images(profile_results, file_name, offset_mm):
 def test_flatness_two_percent_images(profile_results, file_name, metric, designed):
     """flatness_two_percent_variance, _IEC_ratio and _CAX_ratio should give 2% on their matching metric (2.0, 102.0 and 1.02 respectively)."""
     results = profile_results("Flatness", file_name)
-    tolerance = 0.0005 if metric == FLATNESS_CAX_RATIO else 0.05
+    tolerance = 0.0001 if metric == FLATNESS_CAX_RATIO else 0.01
     assert results["x_metrics"][metric] == pytest.approx(designed, abs=tolerance)
     assert results["y_metrics"][metric] == pytest.approx(designed, abs=tolerance)
 

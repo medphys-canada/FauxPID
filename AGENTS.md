@@ -150,7 +150,7 @@ matches the previous version.
   Nuclear IC Profiler help). Change the code and the doc together,
   and do not "correct" a formula from memory: cite the source section in the
   PR description.
-- **Image parameters are tuned.** Values such as `gaussian_sigma_mm=33.968`
+- **Image parameters are tuned.** Values such as `gaussian_height=0.0709`
   or `slope_x=-0.09929` were chosen so an image measures a specific result
   (e.g. 2% flatness). Treat them as data, not magic numbers to tidy up.
 - **Open questions** are listed under *Notes* in `docs/DEVELOPERS.md` (for

@@ -86,12 +86,13 @@ def generate_field_size_images(generator: BaseImageGenerator):
 
 
 # file name -> (gaussian_height, gaussian_sigma_mm) of the filtered field "horns"
+# The two_percent heights hold at the default SID of 1000 mm; the same horns measure differently at another SID.
 FLATNESS_HORNS = {
     "flatness_excess_horns_10x10.dcm": (0.1, 32.0),
     "flatness_filtered_10x10.dcm": (0.03, 32.0),
-    "flatness_two_percent_variance_10x10.dcm": (0.03, 33.968),
-    "flatness_two_percent_IEC_ratio_10x10.dcm": (0.03, 30.92),
-    "flatness_two_percent_CAX_ratio_10x10.dcm": (0.0222, 32),
+    "flatness_two_percent_variance_10x10.dcm": (0.0709, 32.0),
+    "flatness_two_percent_IEC_ratio_10x10.dcm": (0.036, 32.0),
+    "flatness_two_percent_CAX_ratio_10x10.dcm": (0.033, 32.0),
 }
 
 

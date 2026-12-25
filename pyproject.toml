@@ -1,6 +1,6 @@
 [project]
 name = "FauxPID"
-version = "0.1.4"
+version = "0.1.5"
 description = "A small app for generating and analyzing DICOM images."
 readme = "README.md"
 requires-python = ">=3.12"
