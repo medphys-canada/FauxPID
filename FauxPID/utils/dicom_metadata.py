@@ -1,20 +1,26 @@
 from datetime import datetime, timezone
+from importlib import metadata
 from pathlib import Path
 import tomllib
 
 import pydicom as dicom
 
-#TODO: May break when converting to EXE, maybe turn the version into a static constant
+#TODO: The PyInstaller EXE bundles neither pyproject.toml nor the package metadata, so it reports "0.0.0". Consider a static constant
 def _load_software_version() -> str:
     """
-    Gets the software version from the pyproject.toml file. If the file is not found or the version is not specified, returns "0.0.0".
+    Gets the software version from the pyproject.toml file or, when FauxPID is installed as a package and has no such file, 
+    from the package metadata. If neither gives a version, returns "0.0.0".
     """
-    pyproject_path = Path(__file__).with_name("pyproject.toml")
+    pyproject_path = Path(__file__).resolve().parents[2] / "pyproject.toml"  # repository root
     try:
         with pyproject_path.open("rb") as pyproject_file:
             project_data = tomllib.load(pyproject_file)
         return project_data["project"]["version"]
     except (FileNotFoundError, KeyError, tomllib.TOMLDecodeError):
+        pass
+    try:
+        return metadata.version("FauxPID")
+    except metadata.PackageNotFoundError:
         return "0.0.0"
 
 

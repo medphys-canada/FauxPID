@@ -18,6 +18,7 @@ from datetime import datetime
 from ..utils.dicom_analysis import analyze_all
 from ..images.create_image import ImageGenerator
 from ..utils.resource_staging import stage_resources_for_image_type
+from ..utils.dicom_metadata import PROJECT_VERSION
 
 
 # ── Customize your options here ──────────────────────────────────────────────
@@ -56,18 +57,6 @@ DEFAULT_OTHER_OPTIONS = [
 
 # ─────────────────────────────────────────────────────────────────────────────
 
-
-def _load_project_version() -> str:
-    pyproject_path = Path(__file__).resolve().parents[2] / "pyproject.toml"
-    try:
-        with pyproject_path.open("rb") as pyproject_file:
-            project_data = tomllib.load(pyproject_file)
-        return project_data["project"]["version"]
-    except (FileNotFoundError, KeyError, tomllib.TOMLDecodeError):
-        return "0.0.0"
-
-
-PROJECT_VERSION = _load_project_version()
 SETTINGS_DIRNAME = ".FauxPID"
 SETTINGS_FILENAME = "settings.toml"
 
@@ -453,16 +442,23 @@ class AnalysisGUI(tk.Tk):
 
         def worker():
             try:
-                run_analysis(
+                failures = run_analysis(
                     output_dir=self.folder_var.get(),
                     image_type_options=chosen_image_type,
                     other_options=chosen_other,
                     status_callback=self._set_status,
                 )
+                # The images were generated, so the folder can still be opened if some could not be analyzed.
                 self._run_succeeded = True
-                self.after(0, lambda: self._set_status("✔  Done!"))
+                if failures:
+                    message = f"✖  Images generated, but {failures} could not be analyzed. See the Analysis folder."
+                    self.after(0, lambda: self._set_status(message, error=True))
+                else:
+                    self.after(0, lambda: self._set_status("✔  Done!"))
             except Exception as e:
-                self.after(0, lambda: self._set_status(f"✖  Error: {repr(e)}", error=True))
+                # Format now: `e` is unbound once the except block exits, before the callback runs.
+                message = f"✖  Error: {e!r}"
+                self.after(0, lambda: self._set_status(message, error=True))
             finally:
                 self.after(0, self._on_done)
 
@@ -491,6 +487,7 @@ def run_analysis(output_dir, image_type_options, other_options, status_callback)
         other_options  (list[str]): Names of checked other options.
         status_callback  (callable):  Call status_callback("message") to update
                                       the status bar from your worker thread.
+    Returns the number of images that could not be analyzed (0 when analysis is not selected).
     """
     if "Run analysis on generated images" in other_options:
         run_analysis_on_generated = True
@@ -544,7 +541,8 @@ def run_analysis(output_dir, image_type_options, other_options, status_callback)
 
     if run_analysis_on_generated:
         status_callback("Analyzing generated images…")
-        analyze_all(output_dir=output_gen_dir, status_callback=status_callback, output_format=results_as_json)
+        return analyze_all(output_dir=output_gen_dir, status_callback=status_callback, output_format=results_as_json)
+    return 0
 
 
 

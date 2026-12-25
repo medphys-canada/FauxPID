@@ -1,40 +1,69 @@
 # FauxPID
 
-This project provides a simple GUI for generating faux DICOM images and running analysis on the output.
+FauxPID generates synthetic ("faux") EPID DICOM images with known, built-in defects, such as an offset CAX, a tilted profile or a misplaced Winston-Lutz BB. It can also analyze them with a set of flatness, symmetry and field size metrics. Because the right answer is known for every image, you can use them to check QA software (or this project's own metrics) against a reference.
 
-## Setup 
+## Setup
 
-You may need to install Python (3.12) first. 
-Using UV:
+You need Python 3.12 and [uv](https://docs.astral.sh/uv/). From the project folder:
 
-1. Create a new virtual environment using `uv venv .venv`
-2. Activate it if you haven't already: `.venv/Scripts/Activate.ps1`
-3. Download dependencies using `uv sync`
+```bash
+uv sync
+```
 
-## How to Use
+This creates a `.venv` virtual environment and installs all dependencies.
 
-1. Run `python -m FauxPID.app.main`.
+If you'd rather use pip, `requirements.txt` is generated from `uv.lock` and can be installed with `pip install -r requirements.txt`.
+
+## How to use
+
+1. Start the app:
+   ```bash
+   uv run python -m FauxPID.app.main
+   ```
 2. Choose an output directory.
-3. Select the image options you want.
-4. Click **Generate**.
+3. Select the image types you want (see [docs/IMAGEOPTIONS.md](docs/IMAGEOPTIONS.md)).
+4. Select any other options:
+   - **Run analysis on generated images**: analyze every generated DICOM (off by default).
+   - **Include PNG with each DICOM**: save a PNG preview next to each image.
+   - **Results as JSON**: write analysis results as `.json` instead of `.txt`.
+   - **Open output folder after generation**
+5. Click **Generate**.
 
-The app will create the DICOM images and run the analysis automatically.
+Your selections are remembered in `~/.FauxPID/settings.toml`.
 
-## What Gets Created
+## What gets created
 
-The selected output directory will contain a `DICOM_GENERATION_OUTPUT` folder with generated images and analysis results.
+The output directory will contain a `DICOM_GENERATION_OUTPUT` folder:
+
+```
+DICOM_GENERATION_OUTPUT/
+  Images/       # one subfolder per image type, e.g. Images/Flatness/flatness_perfect_10x10.dcm
+  Analysis/     # one result file per image, mirroring Images/ (only if analysis is enabled)
+  Resources/
+```
+
+For the format of the analysis results, see [docs/RESULTS.md](docs/RESULTS.md).
 
 ## Resources
 
-Files in the resource folder will be copied over to the corresponding image folder upon image generation.
+Files placed in a `resources/` folder at the project root are copied into the output when images are generated. A subfolder named after an image type (e.g. `resources/Winston-Lutz/`) is copied into that image type's folder. See [docs/RESOURCES.md](docs/RESOURCES.md).
 
 ## Analysis algorithms
 
-For more on the specifics of each algorithm, read [ALGORITHMS.md](ALGORITHMS.md)
+For the formula and source of each metric, read [docs/ALGORITHMS.md](docs/ALGORITHMS.md).
 
-## For Developers
+## Running the tests
 
-If you want to understand how the app works internally, read [DEVELOPERS.md](DEVELOPERS.md).
+```bash
+uv run pytest
+```
+
+The tests generate every image and check that it measures as designed. A few are placeholders, skipped as "not yet implemented", that wait on an open question described in each one.
+
+## For developers
+
+- [docs/DEVELOPERS.md](docs/DEVELOPERS.md) explains how the app works internally, how to add images and metrics, and how to build a single-file executable with PyInstaller.
+- [AGENTS.md](AGENTS.md) gives guidance for contributors using AI coding tools.
 
 ## License
 

@@ -35,7 +35,7 @@ When returning JSON, here's an example of results:
 
 `date_of_analysis` is the date time of analysis. 
 
-`warnings` is a list of errors encountered while running the metrics. Note that this does not include errors propogating from outside the metrics analysis. 
+`warnings` is a list of errors encountered while running the metrics. Note that this does not include errors propagating from outside the metrics analysis. 
 
 `x_metrics` and `y_metrics` have the same keys and give the metrics for the x profile and y profile respectively. 
 
