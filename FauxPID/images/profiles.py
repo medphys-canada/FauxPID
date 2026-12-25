@@ -115,7 +115,7 @@ def generate_flatness_images(generator: BaseImageGenerator):
 # file name -> (slope_x, slope_y)
 SYMMETRY_SLOPES = {
     "symmetry_two_percent_x_cax_point_difference_10x10.dcm": (-0.09929, 0.0),
-    "symmetry_two_percent_x_point_ratio_10x10.dcm": (-0.1335, 0.0),
+    "symmetry_two_percent_x_point_ratio_10x10.dcm": (-0.1016, 0.0),
     "symmetry_two_percent_x_area_10x10.dcm": (0.2371, 0.0),
     "symmetry_positive_y_10x10.dcm": (0.0, 0.8),
     "symmetry_negative_y_10x10.dcm": (0.0, -0.6),

@@ -158,10 +158,7 @@ def test_flatness_images_are_ordered_by_horn_height(profile_results):
 
 @pytest.mark.parametrize("file_name, metric, designed, tolerance", [
     ("symmetry_two_percent_x_cax_point_difference_10x10.dcm", SYMMETRY_POINT_DIFFERENCE, 2.0, 0.01),
-    pytest.param("symmetry_two_percent_x_point_ratio_10x10.dcm", SYMMETRY_POINT_RATIO, 102.0, 0.01, marks=pytest.mark.xfail(strict=True, reason=(
-        "Measures 102.68. Its slope in profiles.SYMMETRY_SLOPES was tuned while the IEC region was 6 cm wide on a 10 cm field "
-        "instead of 8 cm; a slope of about -0.1016 gives 102.0 now. Either the slope or the file name needs changing; that is a decision for a person."
-    ))),
+    ("symmetry_two_percent_x_point_ratio_10x10.dcm", SYMMETRY_POINT_RATIO, 102.0, 0.01),
     ("symmetry_two_percent_x_area_10x10.dcm", SYMMETRY_AREA, 2.0, 0.01),
 ])
 def test_symmetry_two_percent_images(profile_results, file_name, metric, designed, tolerance):
