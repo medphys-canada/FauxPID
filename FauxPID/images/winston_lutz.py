@@ -22,7 +22,7 @@ Projected BB offset in the image (the cax_offset_mm passed to pylinac), in mm at
     moves it right (towards larger column numbers). At gantry 0, down in the image is "out" (away from
     the gantry), so a room position (x, y, z) projects to (-y, x).
 
-Gantry angles follow IEC 61217: 0 has the source above the isocentre, and the angle increases clockwise seen
+Gantry angles follow pylinac's default scale, which it calls IEC 61217: 0 has the source above the isocentre, and the angle increases clockwise seen
 from the foot of the couch, so at gantry 90 the source is on the +x side. The image is always the beam's eye
 view with "in" (towards the gantry) up, so at gantry angle G a room position (x, y, z) projects to
 (-y, x*cos(G) - z*sin(G)).
@@ -97,7 +97,7 @@ class WinstonLutzScenario:
         Builds a scenario for a BB fixed at bb_position_mm = (x, y, z) in room coordinates (see the module docstring).
 
         Collimator rotation does not move the BB. Couch rotation (counter-clockwise viewed from above) rotates
-        the BB about the vertical axis. Gantry rotation follows IEC 61217 (the angle increases clockwise seen from
+        the BB about the vertical axis. Gantry rotation follows pylinac's default scale (the angle increases clockwise seen from
         the foot of the couch): in the beam's eye view the BB appears at x*cos(G) - z*sin(G), and y is unchanged.
         A BB above isocentre therefore appears to the left at gantry 90 and to the right at gantry 270. Beam divergence is ignored: for offsets of a few mm it changes the projection by well under
         a pixel (see docs/IMAGEOPTIONS.md). Offsets are rounded to 3 decimals.

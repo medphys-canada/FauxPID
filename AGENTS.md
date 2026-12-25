@@ -146,8 +146,8 @@ matches the previous version.
   before changing it — positive/negative values are part of the documented
   output.
 - **Formulas have sources.** Each metric in `metrics.py` corresponds to a
-  section of `docs/ALGORITHMS.md` that names its source (IEC 60976, Sun
-  Nuclear IC Profiler help, pylinac). Change the code and the doc together,
+  section of `docs/ALGORITHMS.md` that names its source (mostly the Sun
+  Nuclear IC Profiler help). Change the code and the doc together,
   and do not "correct" a formula from memory: cite the source section in the
   PR description.
 - **Image parameters are tuned.** Values such as `gaussian_sigma_mm=33.968`
