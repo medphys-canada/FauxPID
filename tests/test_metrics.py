@@ -111,10 +111,27 @@ def test_field_size_plus_images(profile_results, extra_mm):
     assert enlarged["x_metrics"][CAX_OFFSET] == pytest.approx(extra_mm / 2, abs=2 * PIXEL_MM)
 
 
-@pytest.mark.parametrize("file_name, offset_mm", list(profiles.CAX_OFFSETS.items()))
+# The (down, right) offset in mm that each file name gives. Written out here, not read from profiles.CAX_OFFSETS,
+# so that a wrong value in that table fails the test. A name without an axis means x.
+DESIGNED_CAX_OFFSETS = {
+    "cax_offset_10_mm_10x10.dcm": (0, 10),
+    "cax_offset_5_mm_10x10.dcm": (0, 5),
+    "cax_offset_1_mm_10x10.dcm": (0, 1),
+    "cax_offset_minus_3_mm_x_10x10.dcm": (0, -3),
+    "cax_offset_minus_1_mm_y_10x10.dcm": (-1, 0),
+    "cax_offset_5_mm_y_10x10.dcm": (5, 0),
+    "cax_offset_7_mm_x_and_y_10x10.dcm": (7, 7),
+}
+
+
+def test_every_cax_offset_image_has_a_designed_offset():
+    assert set(DESIGNED_CAX_OFFSETS) == set(profiles.CAX_OFFSETS)
+
+
+@pytest.mark.parametrize("file_name, offset_mm", list(DESIGNED_CAX_OFFSETS.items()))
 def test_cax_offset_images(profile_results, file_name, offset_mm):
     """
-    Each image in profiles.CAX_OFFSETS should report its designed offset. The table gives (down, right) in mm,
+    Each CAX offset image should report its designed offset. The table above gives (down, right) in mm,
     as pylinac's cax_offset_mm does, so the first value is the y metric and the second the x metric.
     Positive means the beam centre is to the right of, or below, the CAX.
     """
@@ -214,6 +231,13 @@ def test_iec_region_of_an_off_center_field():
     """A field reaching 40 mm left and 60 mm right of the CAX is a 10 cm field, so the flatness region reaches 50 mm to the right."""
     assert metric_with_dip(metrics.FlatnessCalculationByRatio, 40, 60, 49.5) > 100
     assert metric_with_dip(metrics.FlatnessCalculationByRatio, 40, 60, 50.5) == 100
+
+
+@pytest.mark.parametrize("left_mm, right_mm, region_right_mm", [(70, 130, 110), (130, 70, 50), (150, 200, 170), (200, 150, 120)])
+def test_iec_region_has_equal_margins(left_mm, right_mm, region_right_mm):
+    """An off-center field gives up the same length at each edge: 20 mm of a 20 cm field and 30 mm of a 35 cm field."""
+    assert metric_with_dip(metrics.FlatnessCalculationByRatio, left_mm, right_mm, region_right_mm - 0.5) > 100
+    assert metric_with_dip(metrics.FlatnessCalculationByRatio, left_mm, right_mm, region_right_mm + 0.5) == 100
 
 
 # --- Error handling ---

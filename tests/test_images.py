@@ -7,6 +7,10 @@ import pytest
 from FauxPID.images import artifacts, profiles, winston_lutz
 from FauxPID.images.create_image import ImageGenerator
 
+# One detector pixel of the default AS1200 imager at the default SID, in mm, and the largest value it can record.
+PIXEL_MM = 0.336
+FULL_SCALE = 65535
+
 NOT_IMPLEMENTED = pytest.mark.skip(reason="not yet implemented")
 
 EXPECTED_PROFILE_FILES = {
@@ -103,6 +107,96 @@ def test_artifact_dead_columns_are_zero(profile_images):
 
     first_dead = centre + int(artifacts.FIELD_SIZE_MM * dpmm * 30.0 / 100)
     assert dead == [first_dead, first_dead + 1, first_dead + 2, first_dead + 3]
+
+
+# --- Pixel values of images that no metric checks ---
+
+def pixel_values(path):
+    return pydicom.dcmread(path).pixel_array.astype(float)
+
+
+def central_profile(path, axis):
+    """The positions in mm and values of the profile through the image center, along "x" or "y"."""
+    pixels = pixel_values(path)
+    if axis == "y":
+        pixels = pixels.T
+    rows, columns = pixels.shape
+    values = pixels[rows // 2 - 1: rows // 2 + 1].mean(axis=0)
+    return (np.arange(columns) - (columns - 1) / 2) * PIXEL_MM, values
+
+
+@pytest.mark.parametrize("file_name, signal, height_mm, width_mm", [
+    ("artifact_detector_decrease_10x10.dcm", -0.1, 5, 5),
+    ("artifact_detector_increase_10x10.dcm", 0.1, 5, 5),
+    ("artifact_vertical_bar_10x10.dcm", 0.5, 100, 5),
+])
+def test_patch_artifacts(profile_images, file_name, signal, height_mm, width_mm):
+    """
+    The patch should be the designed size and strength (as a part of full scale), 10 mm to the right of the CAX.
+    The rest of the field is symmetrical, so the image minus its mirror image leaves the patch. Blur spreads the
+    patch out but keeps its sum and its center, and adds its sigma squared (2 mm) to the variance, which is L^2/12 for a length L.
+    """
+    pixels = pixel_values(profile_images / "Artifacts" / file_name)
+    rows, columns = pixels.shape
+    patch = (pixels - pixels[:, ::-1])[:, columns // 2:] / FULL_SCALE
+    x = (np.arange(columns // 2) + 0.5) * PIXEL_MM
+    y = (np.arange(rows) - (rows - 1) / 2) * PIXEL_MM
+
+    assert patch.sum() * PIXEL_MM ** 2 / (signal * height_mm) == pytest.approx(width_mm, abs=1)
+    assert (patch.sum(axis=0) * x).sum() / patch.sum() == pytest.approx(10, abs=PIXEL_MM)
+    assert (patch.sum(axis=1) * y).sum() / patch.sum() == pytest.approx(0, abs=PIXEL_MM)
+    variance = (patch.sum(axis=1) * y ** 2).sum() / patch.sum()
+    assert np.sqrt(12 * (variance - 2 ** 2)) == pytest.approx(height_mm, abs=1)
+
+
+@pytest.mark.parametrize("axis", ["x", "y"])
+@pytest.mark.parametrize("file_name, width_mm", [
+    ("penumbra_perfect.dcm", 0),
+    ("penumbra_1_mm.dcm", 1),
+    ("penumbra_2_mm.dcm", 2),
+    ("penumbra_realistic.dcm", 3.4),
+    ("penumbra_10_mm.dcm", 10),
+])
+def test_penumbra_widths(profile_images, file_name, width_mm, axis):
+    """
+    The distance from 80% to 20% at both edges should be the one in the name or, for penumbra_realistic, in
+    docs/IMAGEOPTIONS.md. The levels are relative to the unblurred field, whose horns make it uneven.
+    """
+    position, unblurred = central_profile(profile_images / "Penumbra" / "penumbra_perfect.dcm", axis)
+    values = central_profile(profile_images / "Penumbra" / file_name, axis)[1]
+    edge_value = unblurred[unblurred > 0][-1]
+    for side in (-1, 1):
+        outer = position * side > 30
+        distance, level = abs(position[outer])[::side], values[outer][::side] / edge_value  # from 30 mm outward
+
+        def distance_at(wanted):
+            last = np.flatnonzero(level >= wanted)[-1]
+            return np.interp(wanted, [level[last + 1], level[last]], [distance[last + 1], distance[last]])
+
+        assert distance_at(0.2) - distance_at(0.8) == pytest.approx(width_mm, abs=max(PIXEL_MM, 0.05 * width_mm))
+
+
+@pytest.mark.parametrize("axis", ["x", "y"])
+def test_fff_profile_shape(profile_images, axis):
+    """The FFF field should fall off from the CAX as pylinac's default FFF beam does: a Gaussian 40% high with a sigma of 80 mm."""
+    position, values = central_profile(profile_images / "Flatness" / "flatness_imperfect_fff_10x10.dcm", axis)
+    inside = abs(position) < 40
+    expected = 1 - 0.4 * (1 - np.exp(-position[inside] ** 2 / (2 * 80 ** 2)))
+    assert values[inside] / values[inside].max() == pytest.approx(expected, abs=0.001)
+
+
+@pytest.mark.parametrize("file_name, slope_x, slope_y", [
+    ("symmetry_x_and_y_gradient_10x10.dcm", 0.8, 0.8),
+    ("symmetry_positive_y_10x10.dcm", 0, 0.8),
+    ("symmetry_negative_y_10x10.dcm", 0, -0.6),
+])
+def test_symmetry_gradients(profile_images, file_name, slope_x, slope_y):
+    """The signal 20 mm right of (or below) the CAX over that 20 mm left of (or above) it should follow the slope, which is per image width."""
+    for axis, slope in (("x", slope_x), ("y", slope_y)):
+        position, values = central_profile(profile_images / "Symmetry" / file_name, axis)
+        low, high = np.interp([-20, 20], position, values)
+        reach = 20 / (len(position) * PIXEL_MM)  # 20 mm as a part of the image width
+        assert high / low == pytest.approx((1 + slope * (0.5 + reach)) / (1 + slope * (0.5 - reach)), abs=0.001), axis
 
 
 @NOT_IMPLEMENTED
@@ -251,3 +345,18 @@ def test_dicom_software_version_matches_pyproject():
     pyproject = Path(__file__).resolve().parents[1] / "pyproject.toml"
     with pyproject.open("rb") as f:
         assert PROJECT_VERSION == tomllib.load(f)["project"]["version"]
+
+
+def test_software_version_of_an_installed_package(tmp_path, monkeypatch):
+    """Without a pyproject.toml, as when installed from a wheel, the version should come from the package metadata, and "0.0.0" is the last resort."""
+    from FauxPID.utils import dicom_metadata
+
+    monkeypatch.setattr(dicom_metadata, "__file__", str(tmp_path / "FauxPID" / "utils" / "dicom_metadata.py"))
+    monkeypatch.setattr(dicom_metadata.metadata, "version", lambda name: "9.8.7")
+    assert dicom_metadata._load_software_version() == "9.8.7"
+
+    def not_installed(name):
+        raise dicom_metadata.metadata.PackageNotFoundError(name)
+
+    monkeypatch.setattr(dicom_metadata.metadata, "version", not_installed)
+    assert dicom_metadata._load_software_version() == "0.0.0"
