@@ -1,12 +1,12 @@
 import json
 import shutil
+import threading
+from types import SimpleNamespace
 
 import pytest
 
 from FauxPID.utils import resource_staging
 from FauxPID.utils.dicom_analysis import analyze_all
-
-NOT_IMPLEMENTED = pytest.mark.skip(reason="not yet implemented")
 
 
 @pytest.fixture
@@ -19,7 +19,8 @@ def small_output(tmp_path, profile_images):
 
 
 def relative_files(root):
-    return sorted(str(p.relative_to(root)) for p in root.rglob("*") if p.is_file())
+    """Paths under root with forward slashes on every system."""
+    return sorted(p.relative_to(root).as_posix() for p in root.rglob("*") if p.is_file())
 
 
 def test_analyze_all_mirrors_folder_structure(small_output):
@@ -52,8 +53,9 @@ def test_analyze_all_reports_failures(small_output):
     """A DICOM that fails to analyze should be counted in the final 'done with N error(s)' status and get a result file containing the error."""
     (small_output / "Images" / "Flatness" / "broken.dcm").write_text("this is not a DICOM file")
     messages = []
-    analyze_all(output_dir=small_output, output_format="json", status_callback=messages.append)
+    failures = analyze_all(output_dir=small_output, output_format="json", status_callback=messages.append)
 
+    assert failures == 1
     assert messages[-1] == "Analysis done with 1 error(s)."
     assert any(message.startswith("Failed on") and "broken.dcm" in message for message in messages)
     broken = json.loads((small_output / "Analysis" / "Flatness" / "broken.json").read_text(encoding="utf-8"))
@@ -61,6 +63,17 @@ def test_analyze_all_reports_failures(small_output):
     # The good files are still analyzed.
     good = json.loads((small_output / "Analysis" / "Flatness" / "flatness_perfect_10x10.json").read_text(encoding="utf-8"))
     assert "x_metrics" in good
+
+
+def test_analyze_all_continues_when_a_result_cannot_be_written(small_output):
+    """If neither the result nor the error can be written, the file should count as a failure and the rest still be analyzed."""
+    (small_output / "Analysis" / "Flatness" / "flatness_perfect_10x10.json").mkdir(parents=True)  # a folder is in the way
+    messages = []
+    failures = analyze_all(output_dir=small_output, output_format="json", status_callback=messages.append)
+
+    assert failures == 1
+    assert any(message.startswith("Could not write") for message in messages)
+    assert (small_output / "Analysis" / "Symmetry" / "symmetry_perfect_10x10.json").is_file()
 
 
 def test_analyze_all_with_no_dicoms(tmp_path):
@@ -115,6 +128,43 @@ def test_run_analysis_stages_resources(tmp_path, monkeypatch):
     assert relative_files(staged) == ["Penumbra/penumbra_notes.txt", "shared.txt"]
 
 
-@NOT_IMPLEMENTED
-def test_gui_shows_error_status_on_failure():
-    """When run_analysis raises, the GUI status bar should show the exception message (regression test for the unbound-exception lambda)."""
+@pytest.mark.parametrize("outcome, status, succeeded", [
+    (0, "✔  Done!", True),
+    (2, "✖  Images generated, but 2 could not be analyzed. See the Analysis folder.", True),
+    (ValueError("bad folder"), "✖  Error: ValueError('bad folder')", False),
+])
+def test_gui_shows_how_the_run_ended(monkeypatch, outcome, status, succeeded):
+    """The last status should say if images could not be analyzed or run_analysis raised, not "Done!". No window is opened."""
+    pytest.importorskip("tkinter")
+    from FauxPID.app import analysis_gui
+
+    def fake_run_analysis(**kwargs):
+        if isinstance(outcome, Exception):
+            raise outcome
+        return outcome
+
+    monkeypatch.setattr(analysis_gui, "run_analysis", fake_run_analysis)
+    finished = threading.Event()
+    statuses, callbacks = [], []
+
+    def after(delay, callback):
+        """Keeps status changes until the worker is done, as tkinter also runs them later."""
+        if callback == finished.set:
+            callback()
+        else:
+            callbacks.append(callback)
+
+    # Stands in for the window.
+    window = SimpleNamespace(
+        folder_var=SimpleNamespace(get=lambda: "somewhere"), image_type_vars={}, other_vars={},
+        run_btn=SimpleNamespace(configure=lambda **kwargs: None), progress=SimpleNamespace(start=lambda interval: None),
+        _save_settings=lambda: None, _set_status=lambda message, error=False: statuses.append((message, error)),
+        _on_done=finished.set, after=after,
+    )
+    analysis_gui.AnalysisGUI._on_run(window)
+    assert finished.wait(timeout=10)
+    for callback in callbacks:
+        callback()
+
+    assert statuses[-1] == (status, outcome != 0)
+    assert window._run_succeeded is succeeded

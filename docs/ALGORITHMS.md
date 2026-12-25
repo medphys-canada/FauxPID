@@ -132,7 +132,7 @@ If 10 cm $< X \le$ 30 cm: X * 0.8
 
 If $X >$ 30 cm: X - 6 cm
 
-Each side of the field gives up half of the reduction. For example, a 10 cm field is assessed over 8 cm, 1 cm in from each edge. 
+Each side of the field gives up half of the reduction, so the margins at the two edges are equal even when the field is off center. For example, a 10 cm field is assessed over 8 cm, 1 cm in from each edge. 
 
 The rule is meant for fields larger than 5 cm; the code also uses it for smaller ones. A field smaller than 2 cm has no region left: the flatness metric then reports an error, and the symmetry metric returns 100, which means nothing. 
 

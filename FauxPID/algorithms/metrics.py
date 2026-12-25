@@ -60,12 +60,12 @@ def iec_side_length_mm(field_size_mm: float, side_length_mm: float) -> float:
     """
     How far the IEC metrics' region of interest reaches on one side of the center, in mm, for a side of the field that 
     is side_length_mm long. See docs/ALGORITHMS.md, "The IEC region". 
-    The size of the whole field decides the rule, and each side gives up half of the reduction. 
+    The size of the whole field decides the reduction, and each side gives up half of it, whatever its own length. 
     """
     if field_size_mm <= 100:
         return side_length_mm - 10
     if field_size_mm <= 300:
-        return side_length_mm * 0.8
+        return side_length_mm - 0.1 * field_size_mm
     return side_length_mm - 30
 
 class FieldsizeCalculationByFWHM(ProfileMetric):
