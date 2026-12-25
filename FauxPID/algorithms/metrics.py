@@ -56,6 +56,18 @@ def get_field_indices(values: np.ndarray, fwxm_ratio: float = 0.5) -> tuple[int,
 
     return left_index, right_index
 
+def iec_side_length_mm(field_size_mm: float, side_length_mm: float) -> float:
+    """
+    How far the IEC metrics' region of interest reaches on one side of the center, in mm, for a side of the field that 
+    is side_length_mm long. See docs/ALGORITHMS.md, "The IEC region". 
+    The size of the whole field decides the rule, and each side gives up half of the reduction. 
+    """
+    if field_size_mm <= 100:
+        return side_length_mm - 10
+    if field_size_mm <= 300:
+        return side_length_mm * 0.8
+    return side_length_mm - 30
+
 class FieldsizeCalculationByFWHM(ProfileMetric):
     """
     This metric calculates the field size of a profile by finding the full width at half maximum (FWHM) of the profile. 
@@ -78,7 +90,7 @@ class CAXOffsetFromBeamCenter(ProfileMetric):
     This metric calculates the CAX offset from the beam center by finding the indices of the left and right field edges in 
     the profile using FWHM, and then calculating the distance from the beam center to the CAX in mm. 
     The beam center is calculated as the midpoint between the left and right field edges calculated by FWHM. 
-    Positive values indicate the CAX is to the right or below (outward) the beam center. 
+    Positive values indicate the beam center is to the right of, or below (outward), the CAX. 
     Where the edges of a region are in between indices, the indices closer to the center are used.
     """
     name = "CAX Offset from Beam Center"
@@ -128,7 +140,8 @@ class FlatnessCalculationByVariance(ProfileMetric):
 
 class FlatnessCalculationByRatio(ProfileMetric):
     """
-    This metric calculates the flatness ratio of a profile based on the IEC Standard 976. 
+    This metric calculates the flatness ratio of a profile, by the method known as the IEC one. The standard itself was not consulted; 
+    see docs/ALGORITHMS.md. 
     The region of interest (ROI) is dependent on the field size, which is determined by FWHM. 
     The ratio is then the max/min within the ROI. 
     Where the edges of a region are in between indices, the indices closer to the center are used.
@@ -150,19 +163,10 @@ class FlatnessCalculationByRatio(ProfileMetric):
         left_length_mm = (cax_index - left_field_index) / self.profile.dpmm
         right_length_mm = (right_field_index - cax_index) / self.profile.dpmm
 
-        if left_length_mm < 100:
-            left_roi_index = math.ceil(cax_index - (left_length_mm - 20) * self.profile.dpmm)  # Round towards center
-        elif left_length_mm < 300:
-            left_roi_index = math.ceil(cax_index - (left_length_mm * 0.8) * self.profile.dpmm)
-        else:
-            left_roi_index = math.ceil(cax_index - (left_length_mm - 60) * self.profile.dpmm)
+        field_size_mm = left_length_mm + right_length_mm
 
-        if right_length_mm < 100:
-            right_roi_index = math.floor(cax_index + (right_length_mm - 20) * self.profile.dpmm)  # Round towards center
-        elif right_length_mm < 300:
-            right_roi_index = math.floor(cax_index + (right_length_mm * 0.8) * self.profile.dpmm)
-        else:
-            right_roi_index = math.floor(cax_index + (right_length_mm - 60) * self.profile.dpmm)
+        left_roi_index = math.ceil(cax_index - iec_side_length_mm(field_size_mm, left_length_mm) * self.profile.dpmm)  # Round towards center
+        right_roi_index = math.floor(cax_index + iec_side_length_mm(field_size_mm, right_length_mm) * self.profile.dpmm)  # Round towards center
 
         if values[left_roi_index:right_roi_index+1].min() == 0:
             raise ValueError("Minimum value in the ROI is zero, cannot calculate flatness ratio.")
@@ -267,7 +271,8 @@ class SymmetryCalculationByCAXPointDifference(ProfileMetric):
         
 class SymmetryCalculationByPointRatio(ProfileMetric):
     """
-    This metric calculates the symmetry point ratio of a profile based on the IEC Standard 976.  
+    This metric calculates the symmetry point ratio of a profile, by the method known as the IEC one. The standard itself was not 
+    consulted; see docs/ALGORITHMS.md. 
     The field size is determined using FWHM and the ROI from the length of the field. 
     The ratio is calculated by finding the maximum ratio between symmetric points with respect to the beam centre. 
     This assumes each pixel in the profile corresponds to a consistent length in mm, which may not always be the case.
@@ -287,19 +292,10 @@ class SymmetryCalculationByPointRatio(ProfileMetric):
         left_length_mm = (beam_centre_index - left_field_index) / self.profile.dpmm
         right_length_mm = (right_field_index - beam_centre_index) / self.profile.dpmm
 
-        if left_length_mm < 100:
-            left_roi_index = math.ceil(beam_centre_index - (left_length_mm - 20) * self.profile.dpmm)  # Round towards center
-        elif left_length_mm < 300:
-            left_roi_index = math.ceil(beam_centre_index - (left_length_mm * 0.8) * self.profile.dpmm)
-        else:
-            left_roi_index = math.ceil(beam_centre_index - (left_length_mm - 60) * self.profile.dpmm)
+        field_size_mm = left_length_mm + right_length_mm
 
-        if right_length_mm < 100:
-            right_roi_index = math.floor(beam_centre_index + (right_length_mm - 20) * self.profile.dpmm)  # Round towards center
-        elif right_length_mm < 300:
-            right_roi_index = math.floor(beam_centre_index + (right_length_mm * 0.8) * self.profile.dpmm)
-        else:
-            right_roi_index = math.floor(beam_centre_index + (right_length_mm - 60) * self.profile.dpmm)
+        left_roi_index = math.ceil(beam_centre_index - iec_side_length_mm(field_size_mm, left_length_mm) * self.profile.dpmm)  # Round towards center
+        right_roi_index = math.floor(beam_centre_index + iec_side_length_mm(field_size_mm, right_length_mm) * self.profile.dpmm)  # Round towards center
 
         left_index = math.floor(beam_centre_index)
         right_index = math.ceil(beam_centre_index)
@@ -334,7 +330,7 @@ class SymmetryCalculationByLocalPointDifference(ProfileMetric):
     
 class SymmetryCalculationByArea(ProfileMetric):
     """
-    This metric calculates the symmetry of a profile by finding the area under the curve on either side of the CAX within a specified region of interest (ROI) and finding the difference divided by the sum. 
+    This metric calculates the symmetry of a profile by finding the area under the curve on either side of the beam center within a specified region of interest (ROI) and finding the difference divided by the sum. 
     The area is approximated using trapezoidal integration. If the value is negative, it indicates the left side is higher. 
     Where the edges of a region are in between indices, the indices closer to the center are used.
     """

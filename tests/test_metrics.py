@@ -128,7 +128,7 @@ def test_cax_offset_images(profile_results, file_name, offset_mm):
 
 @pytest.mark.xfail(strict=True, reason=(
     "The flatness_two_percent_* images do not measure 2% on the metric they are named for. "
-    "Measured with pylinac 3.44.0: variance 0.76 (name implies 2.0), IEC ratio 101.1 (102.0), CAX ratio 1.013 (1.02). "
+    "Measured with pylinac 3.44.0: variance 0.76 (name implies 2.0), IEC ratio 101.7 (102.0), CAX ratio 1.013 (1.02). "
     "Either the horn parameters in profiles.FLATNESS_HORNS or the file names need changing; that is a decision for a person."
 ))
 @pytest.mark.parametrize("file_name, metric, designed", [
@@ -158,7 +158,10 @@ def test_flatness_images_are_ordered_by_horn_height(profile_results):
 
 @pytest.mark.parametrize("file_name, metric, designed, tolerance", [
     ("symmetry_two_percent_x_cax_point_difference_10x10.dcm", SYMMETRY_POINT_DIFFERENCE, 2.0, 0.01),
-    ("symmetry_two_percent_x_point_ratio_10x10.dcm", SYMMETRY_POINT_RATIO, 102.0, 0.01),
+    pytest.param("symmetry_two_percent_x_point_ratio_10x10.dcm", SYMMETRY_POINT_RATIO, 102.0, 0.01, marks=pytest.mark.xfail(strict=True, reason=(
+        "Measures 102.68. Its slope in profiles.SYMMETRY_SLOPES was tuned while the IEC region was 6 cm wide on a 10 cm field "
+        "instead of 8 cm; a slope of about -0.1016 gives 102.0 now. Either the slope or the file name needs changing; that is a decision for a person."
+    ))),
     ("symmetry_two_percent_x_area_10x10.dcm", SYMMETRY_AREA, 2.0, 0.01),
 ])
 def test_symmetry_two_percent_images(profile_results, file_name, metric, designed, tolerance):
@@ -189,21 +192,36 @@ def test_symmetry_sign_conventions(profile_results):
         assert results["x_metrics"][SYMMETRY_AREA] == pytest.approx(0, abs=0.01)
 
 
-# --- IEC 60976 regions of interest ---
+# --- The IEC metrics' region of interest (docs/ALGORITHMS.md, "The IEC region") ---
 
-@NOT_IMPLEMENTED
-def test_iec_flatness_roi_width_by_field_size():
+def metric_with_dip(metric_class, left_mm, right_mm, distance_mm):
     """
-    FlatnessCalculationByRatio should use the flattened region IEC 60976 defines for each field size band
-    (5-10 cm, 10-30 cm, over 30 cm). Check the ROI width for fields on both sides of each threshold,
-    e.g. 8, 10, 15, 30 and 35 cm. Confirm the expected widths against the standard first: whether
-    the margin (1 cm, 0.1F, 3 cm per side vs 2 cm, 0.2F, 6 cm per side) is still under discussion.
+    The metric of a flat field reaching left_mm and right_mm from the CAX, with a dip at distance_mm on the right. 
+    It is above 100 only if the dip is inside the region of interest. 
     """
+    dpmm = 10
+    middle = 3000
+    position = (np.arange(2 * middle + 1) - middle) / dpmm
+    values = np.where((position >= -left_mm) & (position <= right_mm), 1.0, 0.0)
+    values[np.abs(position - distance_mm) < 0.15] = 0.9
+    metric = metric_class()
+    metric.profile = SimpleNamespace(values=values, cax_index=middle, dpmm=dpmm)
+    return metric.calculate()
 
 
-@NOT_IMPLEMENTED
-def test_iec_symmetry_roi_width_by_field_size():
-    """SymmetryCalculationByPointRatio should use the same IEC 60976 region as the flatness ratio for each field size band."""
+@pytest.mark.parametrize("metric_class", [metrics.FlatnessCalculationByRatio, metrics.SymmetryCalculationByPointRatio])
+@pytest.mark.parametrize("field_cm, region_cm", [(5, 3), (8, 6), (10, 8), (15, 12), (20, 16), (30, 24), (35, 29), (40, 34)])
+def test_iec_region_width_by_field_size(metric_class, field_cm, region_cm):
+    """The region is the field less 2 cm up to 10 cm, 80% of it up to 30 cm, and less 6 cm above. The size is the whole field's, not half of it."""
+    half_field, half_region = field_cm * 5, region_cm * 5
+    assert metric_with_dip(metric_class, half_field, half_field, half_region - 0.5) > 100
+    assert metric_with_dip(metric_class, half_field, half_field, half_region + 0.5) == 100
+
+
+def test_iec_region_of_an_off_center_field():
+    """A field reaching 40 mm left and 60 mm right of the CAX is a 10 cm field, so the flatness region reaches 50 mm to the right."""
+    assert metric_with_dip(metrics.FlatnessCalculationByRatio, 40, 60, 49.5) > 100
+    assert metric_with_dip(metrics.FlatnessCalculationByRatio, 40, 60, 50.5) == 100
 
 
 # --- Error handling ---
