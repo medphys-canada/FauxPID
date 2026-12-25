@@ -64,3 +64,7 @@ The tests generate every image and check that it measures as designed. A few are
 
 - [docs/DEVELOPERS.md](docs/DEVELOPERS.md) explains how the app works internally, how to add images and metrics, and how to build a single-file executable with PyInstaller.
 - [AGENTS.md](AGENTS.md) gives guidance for contributors using AI coding tools.
+
+## License
+
+FauxPID is licensed under the [Apache License 2.0](LICENSE).
